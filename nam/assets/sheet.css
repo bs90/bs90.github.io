@@ -103,6 +103,11 @@ body {
   color: white; background: var(--main); border-radius: 50%;
   margin-bottom: 2mm; font-weight: 600;
 }
+.band .qn { writing-mode: horizontal-tb; text-combine-upright: none; width: 5.6mm; border-radius: 2.5mm; line-height: 5mm; letter-spacing: -.02em; }
+.band .qn.d3 { font-size: 2.6mm; }
+/* three shorter bands per page (spec.bands = 3) */
+.band.n3 { height: 76mm; }
+.band.b-yomi.n3 { font-size: 7mm; }
 .ty { position: relative; font-weight: 600; }
 .fbox {
   position: absolute; left: calc(100% + .6mm); top: 0;
@@ -137,6 +142,9 @@ body {
 .answers li { background: var(--soft); border-radius: 1.5mm; padding: 1mm 2.5mm; }
 .answers b { color: var(--main); margin-right: 2mm; font-size: 3.6mm; }
 .answers span { color: var(--main-dark); font-weight: 600; margin-left: 1mm; }
+.answers.c4 { grid-template-columns: repeat(4, 1fr); gap: 1.2mm 3mm; font-size: 3.8mm; }
+.answers.c4 li { white-space: nowrap; }
+.answers.c4 li { padding: .6mm 2mm; }
 
 /* ---------- sansu ---------- */
 .page.sansu { --main: #3f9a4a; --main-dark: #2b6e33; --soft: #eef7ee; }

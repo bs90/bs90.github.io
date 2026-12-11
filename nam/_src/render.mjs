@@ -38,6 +38,21 @@ export async function renderPages(htmlFiles, outDir) {
       await sleep(800);
       await evaluate('new Promise((r) => (document.readyState === "complete" ? r() : addEventListener("load", r))).then(() => document.fonts.ready).then(() => 1)');
       await sleep(300);
+      // A question sticking out of its band, or any content running past the page bottom.
+      const over = await evaluate(`[...document.querySelectorAll(".page")].flatMap((p, i) => {
+        const out = [];
+        const pb = p.getBoundingClientRect();
+        for (const band of p.querySelectorAll(".band")) {
+          const b = band.getBoundingClientRect();
+          band.querySelectorAll(".q").forEach((q) => {
+            const r = q.getBoundingClientRect();
+            if (r.left < b.left - 1 || r.bottom > b.bottom + 1) out.push("page " + (i + 1) + " q " + q.querySelector(".qn").textContent);
+          });
+        }
+        for (const e of p.querySelectorAll("li, .band, .footer")) if (e.getBoundingClientRect().bottom > pb.bottom + 1) { out.push("page " + (i + 1) + " bottom"); break; }
+        return out;
+      })`);
+      for (const o of over) console.warn(`warning: ${base} overflows: ${o}`);
       const rects = await evaluate('[...document.querySelectorAll(".page")].map((p) => { const b = p.getBoundingClientRect(); return { x: b.left + scrollX, y: b.top + scrollY, width: b.width, height: b.height }; })');
       for (let n = 0; n < rects.length; n++) {
         const r = await send('Page.captureScreenshot', { format: 'png', clip: { ...rects[n], scale: 1 }, captureBeyondViewport: true });

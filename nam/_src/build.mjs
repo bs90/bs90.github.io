@@ -40,13 +40,18 @@ const head = (title) => `<!DOCTYPE html>
 <body data-build="${BUILD}">`;
 const foot = '</body>\n</html>\n';
 
-const header = (title, { score = false } = {}) => `
+const header = (title, { score = false, outOf = 100 } = {}) => `
   <div class="header">
     <img src="${ROBO}" alt="">
     <h1>${esc(title)}</h1>
     <div class="name-box">なまえ<span></span></div>
-    ${score ? '<div class="score-box"><span></span>／100てん</div>' : ''}
+    ${score ? `<div class="score-box"><span></span>／${outOf}てん</div>` : ''}
   </div>`;
+const chunk = (arr, size) => {
+  const n = Math.max(1, Math.ceil(arr.length / size));
+  const per = Math.ceil(arr.length / n);
+  return Array.from({ length: n }, (_, i) => arr.slice(i * per, (i + 1) * per)).filter((c) => c.length);
+};
 const footer = `<div class="footer"><img src="${ROBO}" alt="">さいごまで　よく　がんばったね！</div>`;
 
 // ---------- kanji ----------
@@ -94,19 +99,28 @@ function kanjiTest(spec) {
   const units = (qs, mode) =>
     qs.flatMap(parse).filter((p) => p.t === 'target').reduce((n, p) => n + (mode === 'yomi' ? 1 : [...p.w].filter(isKanji).length), 0);
   const total = units(spec.yomi, 'yomi') + units(spec.kaki, 'kaki');
-  const pts = 100 / total;
-  const ptsLabel = Number.isInteger(pts) ? `（1つ ${pts}てん）` : '';
+  // 100 points split evenly when it divides; otherwise 1 point per answer and the total is the max score.
+  const even = Number.isInteger(100 / total);
+  const pts = even ? 100 / total : 1;
+  const outOf = even ? 100 : total;
+  const ptsLabel = `（1つ ${pts}てん）`;
 
-  const section = (title, qs, mode) => {
-    const items = qs.map((s, i) => `<div class="q"><span class="qn">${i + 1}</span>${renderQ(s, mode)}</div>`);
-    const half = Math.ceil(items.length / 2);
+  // spec.bands: 2 (default, tall bands) or 3 (shorter bands for short sentences).
+  const nb = (mode) => (spec.bands && spec.bands[mode]) || 2;
+  const section = (title, qs, mode, start) => {
+    const items = qs.map((s, i) => {
+      const n = start + i + 1;
+      return `<div class="q"><span class="qn${n >= 100 ? ' d3' : ''}">${n}</span>${renderQ(s, mode)}</div>`;
+    });
+    const cls = `band b-${mode}${nb(mode) === 3 ? ' n3' : ''}`;
     return `
   <div class="sec-title">${title}<span class="pts">${ptsLabel}</span></div>
-  <div class="band b-${mode}">${items.slice(0, half).join('')}</div>
-  <div class="band b-${mode}">${items.slice(half).join('')}</div>`;
+  ${chunk(items, Math.ceil(items.length / nb(mode)))
+    .map((b) => `<div class="${cls}">${b.join('')}</div>`)
+    .join('\n  ')}`;
   };
 
-  const review = `
+  const review = !spec.review ? '' : `
 <div class="page review">
   ${header(`${spec.title}　おさらい`)}
   <p class="lead">まいにち　こえに　だして　よもう！　<small>${esc(spec.source)}</small></p>
@@ -131,20 +145,46 @@ function kanjiTest(spec) {
     .join('')}
 </div>`;
 
-  const yomi = section('一　かん字の　よみがなを　かきましょう。', spec.yomi, 'yomi');
-  const kaki = section('二　□に　かん字を　かきましょう。', spec.kaki, 'kaki');
-  const p1 = `<div class="page test">${header(spec.title, { score: true })}${yomi}</div>`;
-  const p2 = `<div class="page test">${header(`${spec.title}（つづき）`)}${kaki}${footer}</div>`;
-  const ansPage = `
+  // perPage splits long lists into several pages (default: one page per section).
+  const per = spec.perPage || {};
+  const secs = [
+    ['一　かん字の　よみがなを　かきましょう。', 'yomi'],
+    ['二　□に　かん字を　かきましょう。', 'kaki'],
+  ].flatMap(([title, mode]) => {
+    let start = 0;
+    return chunk(spec[mode], per[mode] || spec[mode].length).map((qs) => {
+      const html = section(title, qs, mode, start);
+      start += qs.length;
+      return html;
+    });
+  });
+  const testPages = secs.map(
+    (body, i) =>
+      `<div class="page test">${header(i === 0 ? spec.title : `${spec.title}（つづき）`, { score: i === 0, outOf })}${body}${
+        i === secs.length - 1 ? footer : ''
+      }</div>`,
+  );
+
+  // Answers: one page when short, otherwise 4 columns and as many pages as needed.
+  const ansItems = [
+    ...answers.yomi.map((a, i) => ({ sec: '一　よみ', html: `<li><b>${i + 1}</b>${a.join('　')}</li>` })),
+    ...answers.kaki.map((a, i) => ({ sec: '二　かき', html: `<li><b>${i + 1}</b>${a.join('')}</li>` })),
+  ];
+  const ansPer = ansItems.length <= 75 ? ansItems.length : 110;
+  const ansPages = chunk(ansItems, ansPer).map((items, pi) => {
+    const groups = [];
+    for (const it of items) {
+      if (!groups.length || groups.at(-1).sec !== it.sec) groups.push({ sec: it.sec, list: [] });
+      groups.at(-1).list.push(it.html);
+    }
+    return `
 <div class="page answer-page">
-  <h2>こたえ（おうちの方へ）— ${esc(spec.title)}</h2>
-  <p class="meta">${esc(spec.source)}　／　${total}もん × ${Number.isInteger(pts) ? pts : pts.toFixed(1)}てん</p>
-  <h3>一　よみ</h3>
-  <ol class="answers">${answers.yomi.map((a, i) => `<li><b>${i + 1}</b>${a.join('　')}</li>`).join('')}</ol>
-  <h3>二　かき</h3>
-  <ol class="answers">${answers.kaki.map((a, i) => `<li><b>${i + 1}</b>${a.join('')}</li>`).join('')}</ol>
+  <h2>こたえ（おうちの方へ）— ${esc(spec.title)}${pi ? '（つづき）' : ''}</h2>
+  <p class="meta">${esc(spec.source)}　／　${total}もん × ${pts}てん</p>
+  ${groups.map((g) => `<h3>${g.sec}</h3><ol class="answers${ansPer > 75 ? ' c4' : ''}">${g.list.join('')}</ol>`).join('')}
 </div>`;
-  return head(spec.title) + review + p1 + p2 + ansPage + foot;
+  });
+  return head(spec.title) + review + testPages.join('') + ansPages.join('') + foot;
 }
 
 // ---------- sansu ----------
